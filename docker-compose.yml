@@ -1,0 +1,67 @@
+services:
+  # Redis for session storage and caching
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+
+  # Python AI Backend
+  ai-backend:
+    build:
+      context: ./ai-backend
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./ai-backend:/app
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - kyc-network
+
+  # Go Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8082:8080"
+    environment:
+      - REDIS_ADDR=redis:6379
+      - AI_URL=http://ai-backend:8000
+    depends_on:
+      - redis
+      - ai-backend
+    restart: unless-stopped
+    networks:
+      - kyc-network
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8082
+      - REACT_APP_AI_URL=http://localhost:8001
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - kyc-network
+
+volumes:
+  redis_data:
+
+networks:
+  kyc-network:
+    driver: bridge
